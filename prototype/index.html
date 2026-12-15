@@ -49,10 +49,12 @@
   <a id="toAuthoring" href="authoring.html">Tạo pose</a>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14"></script>
 <script src="sensors.js"></script>
 <script src="camera.js"></script>
-<script>
+<script type="module">
+import * as vision from './vendor/vision_bundle.js';
+window.vision = vision;
+
 (function () {
   'use strict';
   var NS = window.CamOnPose;
