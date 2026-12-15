@@ -3,6 +3,8 @@
 **Input**: `/specs/001-camera-placement-guide/` (spec.md, plan.md)
 **Tests**: có, cho `rules.js` (Constitution IV).
 
+> **Dừng ngày 2026-12-15** — thiếu nguồn lực. Cách mở lại và những gì chưa kiểm chứng: xem `HANDOVER.md`.
+
 ## Phase 1: Setup
 - [x] T001 Tạo repo, thư mục `prototype/`, bật GitHub Pages
 
