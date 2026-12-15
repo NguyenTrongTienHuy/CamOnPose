@@ -1,0 +1,39 @@
+# Tasks: CamOnPose - Chỉ cách đặt máy theo ảnh mẫu
+
+**Input**: `/specs/001-camera-placement-guide/` (spec.md, plan.md)
+**Tests**: có, cho `rules.js` (Constitution IV).
+
+## Phase 1: Setup
+- [ ] T001 Tạo repo, thư mục `prototype/`, bật GitHub Pages
+
+## Phase 2: Foundational (M1)
+- [ ] T002 Mở camera sau, xử lý từ chối quyền trong `prototype/camera.js`
+- [ ] T003 Nhận diện và vẽ khung xương trong `prototype/camera.js`
+- [ ] T004 [P] Đọc góc ngửa, nghiêng trong `prototype/sensors.js`
+- [ ] T005 Ghép màn hình trong `prototype/index.html`
+- [ ] T006 Đo khung/giây, độ ổn định góc, độ phân giải ảnh trên iPhone; ghi vào `plan.md`
+
+**Checkpoint M1**: chạy mượt trên iPhone.
+
+## Phase 3: Công cụ tạo pose (phần của US5, cần trước US1)
+- [ ] T007 [US5] Chụp ảnh mẫu, xuất JSON trong `prototype/authoring.html`
+- [ ] T008 [US5] Tạo 3 pose trong `prototype/poses/`
+
+## Phase 4: US1 - Đặt máy theo mẫu (P1, MVP)
+- [ ] T009 [US1] Viết test cho ngưỡng, thứ tự lệnh, giữ 0,5 giây trong `prototype/tests/rules.test.js`
+- [ ] T010 [US1] Viết luật trong `prototype/rules.js` cho tới khi test đạt
+- [ ] T011 [US1] Hiện một lệnh và trạng thái sẵn sàng trong `prototype/index.html`
+- [ ] T012 [US1] Hiện khung dáng mờ, nút chụp luôn bấm được trong `prototype/index.html`
+- [ ] T013 [US1] Xử lý thiếu người, nhiều người, thiếu sáng trong `prototype/rules.js`
+- [ ] T014 [US1] Cho 5 người thử, ghi kết quả
+
+**Checkpoint M2**: ít nhất 4/5 người chụp giống mẫu trong 60 giây.
+
+## Phase 5: M3, M4 (chia nhỏ sau khi qua M2)
+- [ ] T015 Thiết lập Flutter và build đám mây trong `app/`
+- [ ] T016 [US1] Chuyển luật và test sang Dart
+- [ ] T017 [US2] Thư viện và chi tiết pose
+- [ ] T018 [US3] Gợi ý chỉnh dáng
+- [ ] T019 [US4] Xem lại và lưu
+- [ ] T020 [US5] Hoàn thiện đủ 30 pose
+- [ ] T021 Quyền riêng tư, chạy không mạng, TestFlight, App Store
