@@ -75,39 +75,50 @@ window.CamOnPose = window.CamOnPose || {};
     try { return await make('GPU'); } catch (e) { return await make('CPU'); }
   };
 
-  // Bản đồ tọa độ: ghép ảnh nhận diện vào đúng vị trí video (kiểu cover).
-  function buildMap(video, canvas) {
-    var rect = video.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
+  // Bản đồ tọa độ: ghép ảnh nhận diện vào màn hình (kiểu cover) và áp zoom
+  // kỹ số. Trả về cả vùng ảnh thật đang hiện (src) để chụp đúng khung nhìn.
+  // view = { zoom: 1 | 2 | 3 } (FR-012).
+  function buildMap(video, canvas, view) {
+    var w = video.clientWidth;
+    var h = video.clientHeight;
+    if (!w || !h) return null;
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var cw = Math.round(rect.width * dpr);
-    var ch = Math.round(rect.height * dpr);
+    var cw = Math.round(w * dpr);
+    var ch = Math.round(h * dpr);
     if (canvas.width !== cw || canvas.height !== ch) {
       canvas.width = cw;
       canvas.height = ch;
     }
     var vw = video.videoWidth || cw;
     var vh = video.videoHeight || ch;
-    var s = Math.max(cw / vw, ch / vh);
+    var s = Math.max(cw / vw, ch / vh);      // cover
+    var z = (view && view.zoom) || 1;
+    // Vùng ảnh thật (tọa độ tự nhiên) đang thấy = cắt giữa, tỉ lệ 1/z.
+    var sw = cw / (s * z);
+    var sh = ch / (s * z);
+    var sx = vw / 2 - sw / 2;
+    var sy = vh / 2 - sh / 2;
     return {
       ctx: canvas.getContext('2d'),
-      cw: cw, ch: ch, dpr: dpr, scale: s,
-      ox: (cw - vw * s) / 2,
-      oy: (ch - vh * s) / 2,
-      // điểm nhận diện (0..1) -> pixel
-      pt: function (lm) {
-        return { x: this.ox + lm.x * this.vw * this.scale, y: this.oy + lm.y * this.vh * this.scale };
-      },
-      // khối (0..1 theo ảnh mẫu) -> pixel
-      box: function (b) {
+      cw: cw, ch: ch, dpr: dpr, scale: s, zoom: z,
+      vw: vw, vh: vh,
+      src: { sx: sx, sy: sy, sw: sw, sh: sh },
+      // điểm trên ảnh tự nhiên -> tọa độ ảnh chụp (0..1) — dùng cho luật so mẫu
+      toPhoto: function (p) {
         return {
-          x: this.ox + b.x * this.vw * this.scale,
-          y: this.oy + b.y * this.vh * this.scale,
-          w: b.w * this.vw * this.scale,
-          h: b.h * this.vh * this.scale
+          x: (p.x * this.vw - this.src.sx) / this.src.sw,
+          y: (p.y * this.vh - this.src.sy) / this.src.sh
         };
       },
-      vw: vw, vh: vh
+      // điểm trên ảnh tự nhiên -> pixel màn hình
+      pt: function (p) {
+        var f = this.toPhoto(p);
+        return { x: f.x * this.cw, y: f.y * this.ch };
+      },
+      // khối mẫu (0..1 theo ảnh mẫu) -> pixel màn hình
+      box: function (b) {
+        return { x: b.x * this.cw, y: b.y * this.ch, w: b.w * this.cw, h: b.h * this.ch };
+      }
     };
   }
   NS.buildMap = buildMap;
@@ -226,8 +237,10 @@ window.CamOnPose = window.CamOnPose || {};
         var a = personArea(all[i]);
         if (a > bestArea) { bestArea = a; lms = all[i]; }   // T013: theo người lớn nhất
       }
-      var map = buildMap(video, canvas);
+      var map = buildMap(video, canvas, options && options.view);
       draw(map, lms);
+      // keypoints theo tọa độ ảnh chụp để luật so trực tiếp với ảnh mẫu
+      var lmsPhoto = lms && map ? lms.map(function (p) { return map.toPhoto(p); }) : lms;
 
       frames++;
       var now = performance.now();
@@ -238,7 +251,7 @@ window.CamOnPose = window.CamOnPose || {};
         fpsAt = now;
         tooDark = isTooDark(video);   // T013: đo mỗi giây một lần
       }
-      status({ hasPerson: !!lms, fps: fps, lms: lms || null, lowLight: tooDark });
+      status({ hasPerson: !!lms, fps: fps, lms: lmsPhoto || null, lowLight: tooDark });
     }
     tick();
 

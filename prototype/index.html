@@ -22,14 +22,30 @@
     color: rgba(255,255,255,.75); }
   #topbar { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 52px);
     left: 12px; right: 12px; display: flex; gap: 8px; justify-content: center; }
-  #poseSel, #addLabel { font-size: 14px; padding: 7px 10px; border-radius: 8px;
+  #thumbs, #addLabel { font-size: 14px; }
+  #thumbs { display: flex; gap: 6px; align-items: center; overflow-x: auto;
+    max-width: 74%; padding: 3px; -webkit-overflow-scrolling: touch; }
+  #thumbs .thumb { flex: 0 0 auto; width: 46px; height: 46px; padding: 0;
+    border-radius: 8px; overflow: hidden; border: 2px solid transparent;
+    background: rgba(0,0,0,.55); cursor: pointer; }
+  #thumbs .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #thumbs .thumb.on { border-color: #00e676; }
+  #thumbs .empty { font-size: 13px; color: rgba(255,255,255,.85);
+    background: rgba(0,0,0,.55); padding: 12px 10px; border-radius: 8px; white-space: nowrap; }
+  #addLabel { padding: 7px 10px; border-radius: 8px;
     background: rgba(0,0,0,.55); color: #fff; border: 1px solid rgba(255,255,255,.5); }
-  #poseSel { max-width: 55%; }
   #addFile { display: none; }
   #bar { position: fixed; left: 0; right: 0; bottom: 0;
     padding: 10px 16px calc(env(safe-area-inset-bottom, 0px) + 14px);
-    display: flex; align-items: center; justify-content: center;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
     background: rgba(0,0,0,.45); }
+  #zooms { display: flex; gap: 8px; }
+  #zooms button { min-width: 46px; height: 32px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,.6); background: rgba(0,0,0,.45);
+    color: #fff; font-size: 14px; }
+  #zooms button.on { background: #fff; color: #111; font-weight: 700; }
+  #zooms button.hi { border-color: #00e676; color: #00e676;
+    box-shadow: 0 0 0 2px rgba(0,230,118,.35); }
   #shutter { width: 72px; height: 72px; border-radius: 50%; border: 4px solid #fff;
     background: rgba(255,255,255,.9); cursor: pointer; }
   #shutter:active { transform: scale(.94); }
@@ -46,7 +62,7 @@
   <canvas id="overlay"></canvas>
   <div id="status">Đang mở camera…</div>
   <div id="topbar">
-    <select id="poseSel" aria-label="Chọn pose mẫu"></select>
+    <div id="thumbs" role="group" aria-label="Chọn ảnh mẫu"></div>
     <label id="addLabel" for="addFile">+ Ảnh mẫu</label>
     <input id="addFile" type="file" accept="image/*">
   </div>
@@ -54,6 +70,11 @@
 </div>
 <img id="shot" alt="Ảnh vừa chụp" hidden>
 <footer id="bar">
+  <div id="zooms" role="group" aria-label="Mức zoom">
+    <button type="button" data-z="1" class="on">1x</button>
+    <button type="button" data-z="2">2x</button>
+    <button type="button" data-z="3">3x</button>
+  </div>
   <button id="orient" type="button" hidden>Bật cảm biến</button>
   <button id="shutter" type="button" aria-label="Chụp"></button>
 </footer>
@@ -77,7 +98,8 @@ window.vision = vision;
   var orientBtn = document.getElementById('orient');
   var shutter = document.getElementById('shutter');
   var shot = document.getElementById('shot');
-  var poseSel = document.getElementById('poseSel');
+  var poseSel = document.getElementById('thumbs');
+  var poseIdx = 0;
   var addFile = document.getElementById('addFile');
 
   var STORE = 'camonpose.poses';
@@ -116,29 +138,39 @@ window.vision = vision;
   function save() {
     try { localStorage.setItem(STORE, JSON.stringify(userPoses)); } catch (e) {}
   }
+  // T025: dải thumbnail chọn ảnh mẫu (thay cho ô chọn text).
   function fillSelect() {
     var list = allPoses();
     poseSel.innerHTML = '';
     if (!list.length) {
-      var o = document.createElement('option');
-      o.value = '';
-      o.textContent = 'Chưa có pose — thêm ảnh mẫu';
-      poseSel.appendChild(o);
+      var e = document.createElement('div');
+      e.className = 'empty';
+      e.textContent = 'Chưa có ảnh mẫu';
+      poseSel.appendChild(e);
       currentPose = null;
+      poseIdx = 0;
       return;
     }
+    if (poseIdx >= list.length) poseIdx = 0;
     list.forEach(function (p, i) {
-      var o = document.createElement('option');
-      o.value = String(i);
-      o.textContent = p.name;
-      poseSel.appendChild(o);
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'thumb' + (i === poseIdx ? ' on' : '');
+      b.setAttribute('aria-label', p.name);
+      b.setAttribute('aria-pressed', i === poseIdx ? 'true' : 'false');
+      var im = document.createElement('img');
+      im.src = /^data:/.test(p.image || '') ? p.image : ('poses/' + p.image);
+      im.alt = '';
+      b.appendChild(im);
+      b.addEventListener('click', function () { selectPose(i); });
+      poseSel.appendChild(b);
     });
-    poseSel.value = '0';
-    currentPose = list[0];
+    currentPose = list[poseIdx];
   }
-  poseSel.addEventListener('change', function () {
-    currentPose = allPoses()[+poseSel.value] || null;
-  });
+  function selectPose(i) {
+    poseIdx = i;
+    fillSelect();
+  }
 
   function slug(text) {
     return text.toLowerCase()
@@ -180,9 +212,8 @@ window.vision = vision;
         };
         userPoses.push(pose);
         save();
+        poseIdx = allPoses().length - 1;
         fillSelect();
-        poseSel.value = String(allPoses().length - 1);
-        currentPose = pose;
         URL.revokeObjectURL(url);
         addFile.value = '';
       }).catch(function (err) {
@@ -213,17 +244,86 @@ window.vision = vision;
     });
   }
 
-  // --- vẽ khối đặt người (FR-004) -------------------------------------
+  // --- vẽ lưới 3×3 + khối đặt người (FR-004) --------------------------
+  var view = { zoom: 1 };
+  var lastMap = null;
+
   function draw(map, lms) {
     if (!map) return;
-    map.ctx.clearRect(0, 0, map.cw, map.ch);
+    lastMap = map;
+    var ctx = map.ctx;
+    ctx.clearRect(0, 0, map.cw, map.ch);
+
+    // lưới 3×3 toàn màn hình
+    ctx.lineWidth = Math.max(1, map.dpr);
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.beginPath();
+    for (var i = 1; i <= 2; i++) {
+      ctx.moveTo(map.cw * i / 3, 0);
+      ctx.lineTo(map.cw * i / 3, map.ch);
+      ctx.moveTo(0, map.ch * i / 3);
+      ctx.lineTo(map.cw, map.ch * i / 3);
+    }
+    ctx.stroke();
+
     if (!currentPose || !currentPose.bbox) return;
     var b = map.box(currentPose.bbox);
-    map.ctx.fillStyle = 'rgba(0, 230, 118, 0.16)';
-    map.ctx.fillRect(b.x, b.y, b.w, b.h);
-    map.ctx.lineWidth = 3 * map.dpr;
-    map.ctx.strokeStyle = 'rgba(0, 230, 118, 0.9)';
-    map.ctx.strokeRect(b.x, b.y, b.w, b.h);
+    var r = 16 * map.dpr;
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+    ctx.lineWidth = 3 * map.dpr;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(b.x, b.y, b.w, b.h, r);
+    else ctx.rect(b.x, b.y, b.w, b.h);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // --- zoom (FR-012, FR-013) -----------------------------------------
+  var zoomBtns = Array.prototype.slice.call(document.querySelectorAll('#zooms button'));
+  function setZoom(z) {
+    view.zoom = z;
+    video.style.transform = z === 1 ? '' : 'scale(' + z + ')';
+    zoomBtns.forEach(function (b) {
+      b.classList.toggle('on', +b.dataset.z === z);
+    });
+  }
+  zoomBtns.forEach(function (b) {
+    b.addEventListener('click', function () { setZoom(+b.dataset.z); });
+  });
+
+  function personHeight(lms) {
+    if (!lms || !lms.length) return 0;
+    var minY = 1, maxY = 0;
+    for (var i = 0; i < lms.length; i++) {
+      if (lms[i].y < minY) minY = lms[i].y;
+      if (lms[i].y > maxY) maxY = lms[i].y;
+    }
+    return maxY - minY;
+  }
+
+  // Tô sáng nút zoom gần mức cần khi bước khoảng cách chưa đạt.
+  function suggestZoom(r, lms) {
+    var first = null;
+    for (var i = 0; i < r.steps.length; i++) {
+      if (!r.steps[i].ok) { first = r.steps[i]; break; }
+    }
+    var need = null;
+    if (first && first.key === 'distance' && currentPose && currentPose.bbox) {
+      var hRef = currentPose.bbox.h;
+      var hCur = personHeight(lms);
+      if (hRef > 0 && hCur > 0) need = hRef / hCur;
+    }
+    var hi = null;
+    if (need) {
+      hi = 1;
+      [1, 2, 3].forEach(function (z) {
+        if (Math.abs(z - need) < Math.abs(hi - need)) hi = z;
+      });
+    }
+    zoomBtns.forEach(function (b) {
+      b.classList.toggle('hi', hi !== null && +b.dataset.z === hi && view.zoom !== hi);
+    });
   }
 
   // --- trạng thái + một lệnh (FR-001, FR-003) --------------------------
@@ -245,7 +345,7 @@ window.vision = vision;
     if (s.lowLight) {
       statusEl.textContent = NS.MSG.lowLight;
       statusEl.className = 'err';
-      diagEl.textContent = 'fps ' + lastFps;
+      diagEl.textContent = 'fps ' + lastFps + ' · zoom ' + view.zoom + 'x';
       return;
     }
 
@@ -262,29 +362,32 @@ window.vision = vision;
       var shown = gate.feed(r.instruction, performance.now());
       statusEl.textContent = shown;
       statusEl.className = r.ready ? 'ok' : '';
+      suggestZoom(r, s.lms);
     }
 
-    var parts = ['fps ' + lastFps];
-    if (currentPose) {
-      parts.push('góc mẫu ' + currentPose.pitch + '°/' + currentPose.roll + '°');
+    diagEl.textContent = diagText();
+
+    function diagText() {
+      return 'fps ' + lastFps + ' · zoom ' + view.zoom + 'x';   // FR-014: không hiện số góc
     }
-    diagEl.textContent = parts.join(' · ');
   }
 
-  NS.start(video, overlay, onStatus, { draw: draw }).then(function (handle) {
+  NS.start(video, overlay, onStatus, { draw: draw, view: view }).then(function (handle) {
     if (handle) window.addEventListener('pagehide', function () { handle.stop(); });
   });
 
-  // Nút chụp luôn bấm được (FR-005).
+  // Nút chụp luôn bấm được (FR-005). Chụp đúng khung nhìn đang thấy
+  // (đã cover + zoom) để ảnh ra khớp với khối đặt người.
   shutter.addEventListener('click', function () {
-    if (!video.videoWidth) return;
-    var w = 240;
-    var h = Math.round(w * video.videoHeight / video.videoWidth);
+    if (!video.videoWidth || !lastMap) return;
+    var src = lastMap.src;
+    var outW = Math.min(1280, Math.max(320, Math.round(src.sw)));
+    var outH = Math.round(outW * src.sh / src.sw);
     var c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    c.getContext('2d').drawImage(video, 0, 0);
-    shot.src = c.toDataURL('image/jpeg', 0.8);
+    c.width = outW;
+    c.height = outH;
+    c.getContext('2d').drawImage(video, src.sx, src.sy, src.sw, src.sh, 0, 0, outW, outH);
+    shot.src = c.toDataURL('image/jpeg', 0.85);
     shot.hidden = false;
   });
 
