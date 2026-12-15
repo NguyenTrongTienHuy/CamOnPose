@@ -11,9 +11,9 @@
 - [x] T003 Nhận diện và vẽ khung xương trong `prototype/camera.js`
 - [x] T004 [P] Đọc góc ngửa, nghiêng trong `prototype/sensors.js`
 - [x] T005 Ghép màn hình trong `prototype/index.html`
-- [ ] T006 Đo khung/giây, độ ổn định góc, độ phân giải ảnh trên iPhone; ghi vào `plan.md`
+- [x] T006 Đo khung/giây, độ ổn định góc, độ phân giải ảnh trên iPhone; ghi vào `plan.md`
 
-**Checkpoint M1**: chạy mượt trên iPhone.
+**Checkpoint M1**: chạy mượt trên iPhone. — Đạt (15/12/2026): fps 60, cảm biến đúng chiều, không giật. Ghi nhận: máy nóng khi chạy lâu.
 
 ## Phase 3: Công cụ tạo pose (phần của US5, cần trước US1)
 - [ ] T007 [US5] Chụp ảnh mẫu, xuất JSON trong `prototype/authoring.html`

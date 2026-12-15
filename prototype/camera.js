@@ -172,7 +172,7 @@ window.CamOnPose = window.CamOnPose || {};
         frames = 0;
         fpsAt = now;
       }
-      status({ hasPerson: !!lms, fps: fps });
+      status({ hasPerson: !!lms, fps: fps, lms: lms || null });
     }
     tick();
 

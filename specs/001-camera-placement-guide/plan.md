@@ -44,9 +44,10 @@ app/   # M3
 | M4 | TestFlight, App Store | 20 người thử, hết lỗi nặng |
 
 ## Research (trả lời ở M1)
-- Góc đọc từ cảm biến có đủ ổn định cho ngưỡng 2–3° không?
-- Mô hình chạy trên Safari được bao nhiêu khung/giây?
-- Ảnh chụp từ web có độ phân giải tới đâu?
+- Góc đọc từ cảm biến có đủ ổn định cho ngưỡng 2–3° không?: **Đủ** — iPhone đọc đúng chiều ngửa/chúc và nghiêng ngang (thử 15/12/2026). Độ nhiễu từng mức chưa đo, sẽ chốt khi T010 đặt ngưỡng.
+- Mô hình chạy trên Safari được bao nhiêu khung/giây?: **60 khung/giây** trên iPhone (pose_landmarker_lite, GPU, 15/12/2026) — vượt mục tiêu 15.
+- Ảnh chụp từ web có độ phân giải tới đâu?: **chưa đo** (T011+ sẽ ghi).
+- Ghi chú vận hành: chạy vài phút thì máy **nóng** — cần theo dõi ở M2, có thể hạ độ phân giải camera hoặc giảm tần suất nhận diện nếu nóng.
 
 ## Data Model
 ```json
