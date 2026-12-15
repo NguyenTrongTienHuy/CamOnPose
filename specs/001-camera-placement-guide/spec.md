@@ -2,6 +2,7 @@
 
 **Feature Branch**: `001-camera-placement-guide`
 **Created**: 2026-12-15
+**Updated**: 2026-12-15 (v1.1 — ảnh mẫu lấy từ mạng, khối đặt người thay khung dáng, góc máy ước lượng từ ảnh)
 **Status**: Approved
 **Input**: User description: "App chụp ảnh cho chọn pose mẫu và hướng dẫn người chụp đặt máy"
 
@@ -20,14 +21,15 @@ Người chụp được chỉ từng bước để đặt máy giống ảnh m�
 3. **Given** mọi thông số đã đạt, **When** giữ yên, **Then** báo sẵn sàng chụp.
 
 ### User Story 2 - Chọn pose (Priority: P2)
-Xem và lọc ảnh mẫu theo Đứng, Ngồi, Đang đi.
+Xem và lọc ảnh mẫu theo Đứng, Ngồi, Đang đi, và tự thêm ảnh mẫu từ máy.
 
 **Why this priority**: Cho người dùng lựa chọn.
 
-**Independent Test**: Lọc, mở và chọn được một pose.
+**Independent Test**: Lọc, mở và chọn được một pose; thêm được ảnh từ máy.
 
 **Acceptance Scenarios**:
 1. **Given** đang ở thư viện, **When** chọn "Ngồi", **Then** chỉ hiện pose ngồi.
+2. **Given** user có ảnh tải từ mạng, **When** chọn file ảnh, **Then** pose mới có ảnh, khối và góc máy ước lượng.
 
 ### User Story 3 - Chỉnh dáng (Priority: P3)
 Người được chụp nhận gợi ý sau khi máy đã đúng vị trí.
@@ -50,14 +52,15 @@ So ảnh vừa chụp với mẫu, rồi lưu hoặc chụp lại.
 1. **Given** vừa chụp, **When** bấm Lưu, **Then** ảnh có trong thư viện máy.
 
 ### User Story 5 - Tạo pose mẫu (Priority: P5)
-Người làm app chụp ảnh mẫu, góc máy và dáng được ghi tự động.
+Ảnh mẫu (tải từ mạng, chọn từ máy) được phân tích tự động: khối đặt người, dáng và góc máy ước lượng.
 
 **Why this priority**: Cần để mở rộng bộ pose.
 
-**Independent Test**: Tạo một pose rồi chụp lại theo nó.
+**Independent Test**: Thêm một ảnh rồi chụp lại theo nó.
 
 **Acceptance Scenarios**:
-1. **Given** đang ở chế độ tạo, **When** chụp, **Then** pose mới có đủ ảnh, góc máy và dáng.
+1. **Given** chọn một ảnh có người, **When** app phân tích, **Then** pose mới có ảnh, khối, keypoints và góc máy ước lượng.
+2. **Given** ảnh không thấy người, **When** phân tích, **Then** báo không nhận diện được, không tạo pose.
 
 ### Edge Cases
 - Không thấy người, hoặc thiếu bộ phận mà ảnh mẫu có: nhắc lùi ra, không đoán.
@@ -65,6 +68,8 @@ Người làm app chụp ảnh mẫu, góc máy và dáng được ghi tự đ�
 - Thiếu sáng: báo không nhận diện được.
 - Từ chối quyền cảm biến: vẫn chụp được, bỏ phần góc máy.
 - Từ chối quyền camera: giải thích cách cấp lại.
+- Ảnh mẫu không thấy người: báo không nhận diện được, không tạo pose.
+- Ảnh không có đường tham chiếu để ước lượng góc máy: vẫn hiển thị giá trị ước lượng (quyết định 15/12/2026).
 
 ## Requirements
 
@@ -72,16 +77,17 @@ Người làm app chụp ảnh mẫu, góc máy và dáng được ghi tự đ�
 - **FR-001**: Hệ thống MUST hiện mỗi lúc một lệnh, theo thứ tự: thấy đủ người, nghiêng ngang, ngửa/chúc, khoảng cách, độ cao, lệch trái phải, dáng.
 - **FR-002**: Hệ thống MUST coi là đạt khi lệch không quá 2° (nghiêng), 3° (ngửa/chúc), 10% (cỡ người), 5% khung (vị trí), 20° (khớp).
 - **FR-003**: Lệnh MUST chỉ đổi khi trạng thái giữ 0,5 giây.
-- **FR-004**: Hệ thống MUST hiện khung dáng mờ của mẫu.
+- **FR-004**: Hệ thống MUST hiện khối hình chữ nhật mờ theo người trong ảnh mẫu, để đặt người vào đúng ô.
 - **FR-005**: Người dùng MUST chụp được bất cứ lúc nào.
 - **FR-006**: Hệ thống MUST NOT yêu cầu nhập chiều cao.
 - **FR-007**: Người dùng MUST lọc, chọn pose, xem lại và lưu ảnh được.
 - **FR-008**: Hệ thống MUST NOT tải ảnh của người dùng ra khỏi máy.
 - **FR-009**: Hệ thống MUST hoạt động khi không có mạng.
-- **FR-010**: Người làm app MUST tạo được pose từ ảnh chụp.
+- **FR-010**: Hệ thống MUST tạo được pose tự động từ ảnh mẫu trong máy: nhận diện người, lấy khối, keypoints và ước lượng góc máy.
+- **FR-011**: Người dùng MUST chọn được ảnh mẫu từ thiết bị (file đã tải về máy).
 
 ### Key Entities
-- **Pose**: tên, nhóm, ảnh mẫu, góc máy, vị trí các khớp, mẹo.
+- **Pose**: tên, nhóm, ảnh mẫu, khối đặt người (hình chữ nhật bao người), vị trí các khớp, góc máy ước lượng, mẹo.
 - **Lượt chụp**: pose đã chọn, ảnh, mức độ khớp lúc bấm.
 
 ## Success Criteria
@@ -96,5 +102,8 @@ Người làm app chụp ảnh mẫu, góc máy và dáng được ghi tự đ�
 - Có hai người: một chụp, một được chụp. Chế độ một mình để sau.
 - iPhone, cầm dọc, camera sau 1x.
 - Bản đầu có 30 pose, miễn phí, không tài khoản.
-- Ảnh mẫu tự chụp và được người mẫu đồng ý.
+- Ảnh mẫu lấy từ internet hoặc do user chọn từ máy; người dùng tự chịu trách nhiệm quyền dùng ảnh.
 - SC-004 đo bằng số liệu ẩn danh, không kèm ảnh.
+
+## Change Log
+- **v1.1** (2026-12-15): Người dùng đổi hướng sau M1. Ảnh mẫu lấy từ mạng (không còn chụp bằng thiết bị); user tự chọn file ảnh từ máy (FR-011). FR-004 đổi từ "khung dáng mờ" sang "khối hình chữ nhật theo người trong ảnh" (bỏ khung xương trên màn hình chụp). Góc máy ước lượng từ ảnh mẫu thay vì ghi bằng cảm biến khi tạo pose — quyết định luôn hiển thị giá trị ước lượng, kể cả khi ảnh thiếu đường tham chiếu. FR-010 đổi sang phân tích ảnh tự động.

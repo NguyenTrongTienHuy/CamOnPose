@@ -29,7 +29,7 @@ prototype/
 ├── camera.js
 ├── sensors.js
 ├── rules.js
-├── authoring.html
+├── poseimage.js   # phân tích ảnh mẫu: khối, keypoints, góc ước lượng (spec v1.1)
 ├── poses/
 └── tests/rules.test.js
 app/   # M3
@@ -49,14 +49,21 @@ app/   # M3
 - Ảnh chụp từ web có độ phân giải tới đâu?: **chưa đo** (T011+ sẽ ghi).
 - Ghi chú vận hành: chạy vài phút thì máy **nóng** — cần theo dõi ở M2, có thể hạ độ phân giải camera hoặc giảm tần suất nhận diện nếu nóng.
 
+## Research (trả lời ở M2, spec v1.1)
+- Ước lượng pitch/roll từ một ảnh tĩnh làm được tới đâu?: **chưa thử** — hướng đi: roll từ phương hướng đường thẳng đứng/horizon trong ảnh, pitch từ vị trí đường chân trời so với tâm ảnh. Ảnh thiếu đường tham chiếu vẫn phải đưa ra giá trị (quyết định người dùng 15/12/2026), nên cần ghi thêm số liệu sai số thực tế khi T008 chạy thử.
+- Nhận diện người trong ảnh mẫu chạy một lần mất bao lâu trên iPhone?: **chưa thử** (T008).
+
 ## Data Model
 ```json
 { "id": "stand-01", "name": "Đứng dồn một chân", "group": "stand",
-  "image": "stand-01.jpg", "pitch": -4.0, "roll": 0.0,
+  "image": "stand-01.jpg",
+  "bbox": { "x": 0.38, "y": 0.12, "w": 0.24, "h": 0.78 },
+  "pitch": -4.0, "roll": 0.0,
   "keypoints": [{ "i": 0, "x": 0.51, "y": 0.18 }],
   "tip": "Dồn trọng tâm vào một chân" }
 ```
-Cỡ và vị trí người trong khung tính từ `keypoints`.
+`bbox` là khối đặt người (FR-004), tính từ keypoints. `pitch`/`roll` ước lượng từ ảnh mẫu
+(spec v1.1), không phải đọc cảm biến khi tạo pose. Cỡ và vị trí người trong khung tính từ `keypoints`.
 
 ## Complexity Tracking
 | Violation | Why Needed | Simpler Alternative Rejected Because |
