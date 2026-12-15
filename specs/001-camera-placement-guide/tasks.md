@@ -16,7 +16,7 @@
 **Checkpoint M1**: chạy mượt trên iPhone. — Đạt (15/12/2026): fps 60, cảm biến đúng chiều, không giật. Ghi nhận: máy nóng khi chạy lâu.
 
 ## Phase 3: Công cụ tạo pose (phần của US5, cần trước US1)
-- [ ] T007 [US5] Chụp ảnh mẫu, xuất JSON trong `prototype/authoring.html`
+- [x] T007 [US5] Chụp ảnh mẫu, xuất JSON trong `prototype/authoring.html`
 - [ ] T008 [US5] Tạo 3 pose trong `prototype/poses/`
 
 ## Phase 4: US1 - Đặt máy theo mẫu (P1, MVP)

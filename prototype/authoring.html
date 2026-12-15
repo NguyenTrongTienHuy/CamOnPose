@@ -2,10 +2,201 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>CamOnPose - Tạo pose</title>
+<style>
+  html, body { margin: 0; background: #111; color: #fff;
+    font-family: system-ui, -apple-system, sans-serif; }
+  #stage { position: relative; width: 100%; height: 45vh; background: #000; }
+  #video, #overlay { position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; }
+  #status { position: absolute; top: 10px; left: 10px; right: 10px;
+    text-align: center; font-size: 16px; font-weight: 600; padding: 6px 10px;
+    border-radius: 999px; background: rgba(0,0,0,.55); }
+  #status.ok { color: #00e676; }
+  #status.err { color: #ff5252; }
+  #panel { padding: 14px 16px 30px; max-width: 560px; margin: 0 auto; }
+  label { display: block; margin: 10px 0 4px; font-size: 14px; }
+  input, select, textarea { width: 100%; box-sizing: border-box; font-size: 16px;
+    padding: 9px 10px; border-radius: 8px; border: 1px solid #555;
+    background: #1d1d1d; color: #fff; }
+  #shoot { width: 100%; margin-top: 14px; padding: 14px; font-size: 17px;
+    font-weight: 700; border: 0; border-radius: 10px; background: #00e676;
+    color: #052e16; }
+  #result { margin-top: 14px; }
+  #preview { width: 100%; border-radius: 8px; }
+  #json { margin-top: 10px; font-family: ui-monospace, monospace; font-size: 12px; }
+  .row { display: flex; gap: 10px; margin-top: 10px; }
+  .row button { flex: 1; padding: 12px; font-size: 15px; border-radius: 8px;
+    border: 1px solid #fff; background: transparent; color: #fff; }
+  #hint { font-size: 13px; color: #ffd166; }
+</style>
 </head>
 <body>
-<p>Bản thử: chưa có chức năng (xem tasks.md, T007).</p>
+<div id="stage">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="overlay"></canvas>
+  <div id="status">Đang mở camera…</div>
+</div>
+
+<div id="panel">
+  <p><a href="index.html" style="color:#9fd">← Quay lại màn hình chụp</a></p>
+  <label for="name">Tên pose</label>
+  <input id="name" placeholder="Đứng dồn một chân" autocomplete="off">
+  <label for="id">Mã (tên file)</label>
+  <input id="id" placeholder="stand-01" autocomplete="off">
+  <label for="group">Nhóm</label>
+  <select id="group">
+    <option value="stand">Đứng</option>
+    <option value="sit">Ngồi</option>
+    <option value="walk">Đang đi</option>
+  </select>
+  <label for="tip">Mẹo cho người được chụp</label>
+  <input id="tip" placeholder="Dồn trọng tâm vào một chân" autocomplete="off">
+  <button id="shoot" type="button">Chụp pose</button>
+
+  <div id="result" hidden>
+    <img id="preview" alt="Ảnh mẫu vừa chụp">
+    <textarea id="json" rows="9" spellcheck="false"></textarea>
+    <div class="row">
+      <button id="dlImg" type="button">Tải ảnh .jpg</button>
+      <button id="dlJson" type="button">Tải JSON</button>
+    </div>
+    <p id="hint"></p>
+  </div>
+</div>
+
+<script src="sensors.js"></script>
+<script src="camera.js"></script>
+<script type="module">
+import * as vision from './vendor/vision_bundle.js';
+window.vision = vision;
+
+(function () {
+  'use strict';
+  var NS = window.CamOnPose;
+  var video = document.getElementById('video');
+  var overlay = document.getElementById('overlay');
+  var statusEl = document.getElementById('status');
+  var nameEl = document.getElementById('name');
+  var idEl = document.getElementById('id');
+  var groupEl = document.getElementById('group');
+  var tipEl = document.getElementById('tip');
+  var shootBtn = document.getElementById('shoot');
+  var result = document.getElementById('result');
+  var preview = document.getElementById('preview');
+  var jsonEl = document.getElementById('json');
+  var hintEl = document.getElementById('hint');
+
+  var last = null;      // khung nhận diện gần nhất
+  var photo = null;     // dataURL ảnh mẫu
+  var pose = null;      // JSON pose vừa tạo
+
+  NS.sensors.start();
+  if (NS.sensors.needsPermission) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Bật cảm biến';
+    btn.style.cssText = 'position:absolute;bottom:10px;right:10px;padding:8px 10px;font-size:14px;border-radius:8px;border:1px solid #fff;background:transparent;color:#fff';
+    document.getElementById('stage').appendChild(btn);
+    btn.addEventListener('click', function () {
+      NS.sensors.requestPermission().then(function (ok) {
+        btn.textContent = ok ? 'Cảm biến đã bật' : 'Từ chối quyền cảm biến';
+        if (ok) setTimeout(function () { btn.remove(); }, 800);
+      });
+    });
+  }
+
+  function onStatus(s) {
+    if (s.error) {
+      statusEl.textContent = NS.MSG[s.error];
+      statusEl.className = 'err';
+      return;
+    }
+    if (s.loading) {
+      statusEl.textContent = s.msg || NS.MSG.model;
+      statusEl.className = '';
+      return;
+    }
+    if (s.lms) last = s.lms;
+    statusEl.textContent = s.hasPerson ? NS.MSG.person : NS.MSG.noPerson;
+    statusEl.className = s.hasPerson ? 'ok' : '';
+  }
+
+  NS.start(video, overlay, onStatus).then(function (handle) {
+    if (handle) window.addEventListener('pagehide', function () { handle.stop(); });
+  });
+
+  // "đứng dồn một chân" -> "dung-don-mot-chan"
+  function slug(text) {
+    return text.toLowerCase()
+      .normalize('NFD').replace(/\p{M}/gu, '')
+      .replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+  }
+
+  function round(v, p) { return v === null || v === undefined ? null : +v.toFixed(p); }
+
+  shootBtn.addEventListener('click', function () {
+    hintEl.textContent = '';
+    if (!last) {
+      hintEl.textContent = 'Chưa thấy người trong khung — hãy đặt người vào khung trước.';
+      return;
+    }
+    if (!nameEl.value.trim()) {
+      hintEl.textContent = 'Hãy nhập tên pose trước.';
+      return;
+    }
+
+    // Ảnh mẫu lấy đúng độ phân giải camera.
+    var c = document.createElement('canvas');
+    c.width = video.videoWidth;
+    c.height = video.videoHeight;
+    c.getContext('2d').drawImage(video, 0, 0);
+    photo = c.toDataURL('image/jpeg', 0.9);
+
+    if (!idEl.value.trim()) idEl.value = slug(nameEl.value.trim());
+
+    pose = {
+      id: idEl.value.trim(),
+      name: nameEl.value.trim(),
+      group: groupEl.value,
+      image: idEl.value.trim() + '.jpg',
+      pitch: round(NS.sensors.pitch, 1),
+      roll: round(NS.sensors.roll, 1),
+      keypoints: last.map(function (p, i) {
+        return { i: i, x: +p.x.toFixed(4), y: +p.y.toFixed(4) };
+      }),
+      tip: tipEl.value.trim()
+    };
+
+    preview.src = photo;
+    jsonEl.value = JSON.stringify(pose, null, 2);
+    result.hidden = false;
+    if (pose.pitch === null) {
+      hintEl.textContent = 'Chưa đọc được góc máy (cảm biến) — pose sẽ thiếu pitch/roll.';
+    }
+  });
+
+  document.getElementById('dlImg').addEventListener('click', function () {
+    if (!photo || !pose) return;
+    var a = document.createElement('a');
+    a.href = photo;
+    a.download = pose.image;
+    a.click();
+  });
+
+  document.getElementById('dlJson').addEventListener('click', function () {
+    if (!pose) return;
+    var url = URL.createObjectURL(new Blob([JSON.stringify(pose, null, 2)],
+      { type: 'application/json' }));
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = pose.id + '.json';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  });
+})();
+</script>
 </body>
 </html>
