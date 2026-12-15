@@ -2,7 +2,7 @@
 
 **Feature Branch**: `001-camera-placement-guide`
 **Created**: 2026-12-15
-**Updated**: 2026-12-15 (v1.1 — ảnh mẫu lấy từ mạng, khối đặt người thay khung dáng, góc máy ước lượng từ ảnh)
+**Updated**: 2026-12-15 (v1.1 — ảnh mẫu lấy từ mạng, khối đặt người thay khung dáng, góc máy ước lượng từ ảnh) / (v1.2 — mượn giao diện từ app tham chiếu Hàn Quốc: lưới 3×3, khối viền trắng bo góc, nút zoom gợi ý, dải thumbnail chọn pose; ẩn số góc khi chụp)
 **Status**: Approved
 **Input**: User description: "App chụp ảnh cho chọn pose mẫu và hướng dẫn người chụp đặt máy"
 
@@ -77,7 +77,7 @@ So ảnh vừa chụp với mẫu, rồi lưu hoặc chụp lại.
 - **FR-001**: Hệ thống MUST hiện mỗi lúc một lệnh, theo thứ tự: thấy đủ người, nghiêng ngang, ngửa/chúc, khoảng cách, độ cao, lệch trái phải, dáng.
 - **FR-002**: Hệ thống MUST coi là đạt khi lệch không quá 2° (nghiêng), 3° (ngửa/chúc), 10% (cỡ người), 5% khung (vị trí), 20° (khớp).
 - **FR-003**: Lệnh MUST chỉ đổi khi trạng thái giữ 0,5 giây.
-- **FR-004**: Hệ thống MUST hiện khối hình chữ nhật mờ theo người trong ảnh mẫu, để đặt người vào đúng ô.
+- **FR-004**: Hệ thống MUST hiện khối hình chữ nhật bo góc theo người trong ảnh mẫu (viền sáng, nền tối để thấy người qua), kèm lưới 3×3 toàn màn hình giúp căn khung.
 - **FR-005**: Người dùng MUST chụp được bất cứ lúc nào.
 - **FR-006**: Hệ thống MUST NOT yêu cầu nhập chiều cao.
 - **FR-007**: Người dùng MUST lọc, chọn pose, xem lại và lưu ảnh được.
@@ -85,6 +85,9 @@ So ảnh vừa chụp với mẫu, rồi lưu hoặc chụp lại.
 - **FR-009**: Hệ thống MUST hoạt động khi không có mạng.
 - **FR-010**: Hệ thống MUST tạo được pose tự động từ ảnh mẫu trong máy: nhận diện người, lấy khối, keypoints và ước lượng góc máy.
 - **FR-011**: Người dùng MUST chọn được ảnh mẫu từ thiết bị (file đã tải về máy).
+- **FR-012**: Màn hình chụp MUST có hàng nút zoom (1x, 2x, 3x); chọn nút thì khung hình áp zoom kỹ số.
+- **FR-013**: Khi bước khoảng cách chưa đạt, nút zoom gần mức cần nhất MUST được tô sáng để gợi ý (người quá nhỏ → zoom lớn hơn).
+- **FR-014**: Màn hình chụp MUST hiển thị fps; MUST NOT hiển thị số góc máy ước lượng trong lúc chụp (số chỉ dùng khi đo kiểm).
 
 ### Key Entities
 - **Pose**: tên, nhóm, ảnh mẫu, khối đặt người (hình chữ nhật bao người), vị trí các khớp, góc máy ước lượng, mẹo.
@@ -106,4 +109,5 @@ So ảnh vừa chụp với mẫu, rồi lưu hoặc chụp lại.
 - SC-004 đo bằng số liệu ẩn danh, không kèm ảnh.
 
 ## Change Log
+- **v1.2** (2026-12-15): Mượn giao diện từ app tham chiếu trong video người dùng gửi (app Hàn Quốc, clip TikTok @tipacongnghe): lưới 3×3 toàn màn hình, khối viền sáng bo góc, hàng nút zoom 1x/2x/3x có gợi ý khi bước khoảng cách chưa đạt, dải thumbnail chọn pose (US2/T017). Ẩn số góc máy ước lượng khỏi màn hình chụp (FR-014). Lý do: app tham chiếu hướng dẫn đặt máy bằng khối + lưới + zoom chứ không bằng số độ ngửa/chúc — trùng với kết quả đo ở M1.
 - **v1.1** (2026-12-15): Người dùng đổi hướng sau M1. Ảnh mẫu lấy từ mạng (không còn chụp bằng thiết bị); user tự chọn file ảnh từ máy (FR-011). FR-004 đổi từ "khung dáng mờ" sang "khối hình chữ nhật theo người trong ảnh" (bỏ khung xương trên màn hình chụp). Góc máy ước lượng từ ảnh mẫu thay vì ghi bằng cảm biến khi tạo pose — quyết định luôn hiển thị giá trị ước lượng, kể cả khi ảnh thiếu đường tham chiếu. FR-010 đổi sang phân tích ảnh tự động.

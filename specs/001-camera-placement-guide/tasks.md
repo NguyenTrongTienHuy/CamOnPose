@@ -31,6 +31,12 @@
 
 **Checkpoint M2**: ít nhất 4/5 người chụp giống mẫu trong 60 giây.
 
+## Phase 4b: Giao diện theo spec v1.2 (mượn từ app tham chiếu)
+- [ ] T022 [FR-004] Lưới 3×3 toàn màn hình + khối viền sáng bo góc trong `prototype/index.html`
+- [ ] T023 [FR-012, FR-013] Hàng nút zoom 1x/2x/3x, áp zoom kỹ số, tô sáng nút gợi ý khi khoảng cách chưa đạt
+- [ ] T024 [FR-014] Ẩn số góc khi chụp, chỉ giữ fps trong `prototype/index.html`
+- [ ] T025 [US2] Dải thumbnail chọn pose thay cho `<select>` trong `prototype/index.html`
+
 ## Phase 5: M3, M4 (chia nhỏ sau khi qua M2)
 - [ ] T015 Thiết lập Flutter và build đám mây trong `app/`
 - [ ] T016 [US1] Chuyển luật và test sang Dart
