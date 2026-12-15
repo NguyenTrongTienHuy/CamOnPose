@@ -11,25 +11,30 @@
   #video, #overlay { position: absolute; inset: 0; width: 100%; height: 100%;
     object-fit: cover; }
   #video { background: #111; }
-  /* Một lúc một lệnh: chỉ một dòng trạng thái, đặt trên cùng. */
+  /* Một lúc một lệnh: chỉ một dòng trạng thái. */
   #status { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 12px);
     left: 12px; right: 12px; text-align: center; font-size: 18px; font-weight: 600;
     padding: 8px 12px; border-radius: 999px; background: rgba(0,0,0,.55); }
   #status.ok { color: #00e676; }
   #status.err { color: #ff5252; }
-  #diag { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px);
+  #diag { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 108px);
     left: 12px; right: 12px; text-align: center; font-size: 12px;
     color: rgba(255,255,255,.75); }
+  #topbar { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 52px);
+    left: 12px; right: 12px; display: flex; gap: 8px; justify-content: center; }
+  #poseSel, #addLabel { font-size: 14px; padding: 7px 10px; border-radius: 8px;
+    background: rgba(0,0,0,.55); color: #fff; border: 1px solid rgba(255,255,255,.5); }
+  #poseSel { max-width: 55%; }
+  #addFile { display: none; }
   #bar { position: fixed; left: 0; right: 0; bottom: 0;
     padding: 10px 16px calc(env(safe-area-inset-bottom, 0px) + 14px);
-    display: flex; align-items: center; justify-content: space-between;
+    display: flex; align-items: center; justify-content: center;
     background: rgba(0,0,0,.45); }
   #shutter { width: 72px; height: 72px; border-radius: 50%; border: 4px solid #fff;
     background: rgba(255,255,255,.9); cursor: pointer; }
   #shutter:active { transform: scale(.94); }
-  #orient { font-size: 14px; padding: 10px 12px; border-radius: 8px;
-    border: 1px solid #fff; background: transparent; color: #fff; }
-  #toAuthoring { color: #fff; font-size: 14px; text-decoration: underline; }
+  #orient { position: absolute; left: 16px; font-size: 14px; padding: 10px 12px;
+    border-radius: 8px; border: 1px solid #fff; background: transparent; color: #fff; }
   #shot { width: 56px; height: 56px; object-fit: cover; border: 2px solid #fff;
     border-radius: 6px; position: fixed; right: 16px;
     bottom: calc(env(safe-area-inset-bottom, 0px) + 100px); }
@@ -40,17 +45,23 @@
   <video id="video" playsinline muted autoplay></video>
   <canvas id="overlay"></canvas>
   <div id="status">Đang mở camera…</div>
+  <div id="topbar">
+    <select id="poseSel" aria-label="Chọn pose mẫu"></select>
+    <label id="addLabel" for="addFile">+ Ảnh mẫu</label>
+    <input id="addFile" type="file" accept="image/*">
+  </div>
   <div id="diag"></div>
 </div>
 <img id="shot" alt="Ảnh vừa chụp" hidden>
 <footer id="bar">
   <button id="orient" type="button" hidden>Bật cảm biến</button>
   <button id="shutter" type="button" aria-label="Chụp"></button>
-  <a id="toAuthoring" href="authoring.html">Tạo pose</a>
 </footer>
 
 <script src="sensors.js"></script>
 <script src="camera.js"></script>
+<script src="rules.js"></script>
+<script src="poseimage.js"></script>
 <script type="module">
 import * as vision from './vendor/vision_bundle.js';
 window.vision = vision;
@@ -58,6 +69,7 @@ window.vision = vision;
 (function () {
   'use strict';
   var NS = window.CamOnPose;
+  var R = NS.rules;
   var video = document.getElementById('video');
   var overlay = document.getElementById('overlay');
   var statusEl = document.getElementById('status');
@@ -65,8 +77,108 @@ window.vision = vision;
   var orientBtn = document.getElementById('orient');
   var shutter = document.getElementById('shutter');
   var shot = document.getElementById('shot');
+  var poseSel = document.getElementById('poseSel');
+  var addFile = document.getElementById('addFile');
 
-  // Cảm biến: iOS cần bấm nút để được cấp quyền.
+  var STORE = 'camonpose.poses';
+  var poses = load();
+  var currentPose = null;
+  var lastLms = null;
+  var lastFps = 0;
+  var gate = R.createGate(500);   // FR-003
+
+  // --- pose mẫu -------------------------------------------------------
+  function load() {
+    try { return JSON.parse(localStorage.getItem(STORE)) || []; }
+    catch (e) { return []; }
+  }
+  function save() {
+    try { localStorage.setItem(STORE, JSON.stringify(poses)); } catch (e) {}
+  }
+  function fillSelect() {
+    poseSel.innerHTML = '';
+    if (!poses.length) {
+      var o = document.createElement('option');
+      o.value = '';
+      o.textContent = 'Chưa có pose — thêm ảnh mẫu';
+      poseSel.appendChild(o);
+      return;
+    }
+    poses.forEach(function (p, i) {
+      var o = document.createElement('option');
+      o.value = String(i);
+      o.textContent = p.name;
+      poseSel.appendChild(o);
+    });
+    poseSel.value = '0';
+    currentPose = poses[0];
+  }
+  poseSel.addEventListener('change', function () {
+    currentPose = poses[+poseSel.value] || null;
+  });
+
+  function slug(text) {
+    return text.toLowerCase()
+      .normalize('NFD').replace(/\p{M}/gu, '')
+      .replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+  }
+
+  // Ảnh mẫu: thu nhỏ để làm thumbnail cho danh sách (khối đặt người đã tách riêng).
+  function thumb(img) {
+    var w = 240;
+    var h = Math.round(w * (img.naturalHeight || img.height) / (img.naturalWidth || img.width));
+    var c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    c.getContext('2d').drawImage(img, 0, 0, w, h);
+    return c.toDataURL('image/jpeg', 0.6);
+  }
+
+  addFile.addEventListener('change', function () {
+    var file = addFile.files && addFile.files[0];
+    if (!file) return;
+    statusEl.textContent = NS.MSG.analyzing;
+    statusEl.className = '';
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      NS.poseimage.analyze(img).then(function (a) {
+        var name = file.name.replace(/\.[^.]+$/, '');
+        var pose = {
+          id: slug(name) || ('pose-' + Date.now()),
+          name: name,
+          group: 'import',
+          image: thumb(img),
+          bbox: a.bbox,
+          pitch: a.pitch,
+          roll: a.roll,
+          keypoints: a.keypoints,
+          tip: ''
+        };
+        poses.push(pose);
+        save();
+        fillSelect();
+        poseSel.value = String(poses.length - 1);
+        currentPose = pose;
+        URL.revokeObjectURL(url);
+        addFile.value = '';
+      }).catch(function (err) {
+        statusEl.textContent = err.message || NS.MSG.noPerson;
+        statusEl.className = 'err';
+        URL.revokeObjectURL(url);
+        addFile.value = '';
+      });
+    };
+    img.onerror = function () {
+      statusEl.textContent = NS.MSG.noImage;
+      statusEl.className = 'err';
+      URL.revokeObjectURL(url);
+      addFile.value = '';
+    };
+    img.src = url;
+  });
+
+  // --- cảm biến --------------------------------------------------------
   NS.sensors.start();
   if (NS.sensors.needsPermission) {
     orientBtn.hidden = false;
@@ -78,10 +190,23 @@ window.vision = vision;
     });
   }
 
-  // T005: ghép camera + nhận diện + cảm biến thành một màn hình.
+  // --- vẽ khối đặt người (FR-004) -------------------------------------
+  function draw(map, lms) {
+    if (!map) return;
+    map.ctx.clearRect(0, 0, map.cw, map.ch);
+    if (!currentPose || !currentPose.bbox) return;
+    var b = map.box(currentPose.bbox);
+    map.ctx.fillStyle = 'rgba(0, 230, 118, 0.16)';
+    map.ctx.fillRect(b.x, b.y, b.w, b.h);
+    map.ctx.lineWidth = 3 * map.dpr;
+    map.ctx.strokeStyle = 'rgba(0, 230, 118, 0.9)';
+    map.ctx.strokeRect(b.x, b.y, b.w, b.h);
+  }
+
+  // --- trạng thái + một lệnh (FR-001, FR-003) --------------------------
   function onStatus(s) {
     if (s.error) {
-      statusEl.textContent = NS.MSG[s.error];
+      statusEl.textContent = NS.MSG[s.error] || s.error;
       statusEl.className = 'err';
       return;
     }
@@ -90,24 +215,36 @@ window.vision = vision;
       statusEl.className = '';
       return;
     }
-    statusEl.textContent = s.hasPerson ? NS.MSG.person : NS.MSG.noPerson;
-    statusEl.className = s.hasPerson ? 'ok' : '';
+    if (s.lms) lastLms = s.lms;
+    lastFps = s.fps || lastFps;
 
-    var parts = ['fps ' + (s.fps || 0)];
-    if (NS.sensors.ready && NS.sensors.pitch !== null) {
-      parts.push('ngửa ' + NS.sensors.pitch.toFixed(0) + '°');
-      parts.push('nghiêng ' + (NS.sensors.roll === null ? 0 : NS.sensors.roll).toFixed(0) + '°');
+    if (!currentPose) {
+      statusEl.textContent = 'Chưa có pose mẫu — bấm "+ Ảnh mẫu".';
+      statusEl.className = '';
     } else {
-      parts.push('chưa đọc được cảm biến');
+      var r = R.evaluate(currentPose, {
+        hasPerson: !!s.hasPerson,
+        pitch: NS.sensors.ready ? NS.sensors.pitch : null,
+        roll: NS.sensors.ready ? NS.sensors.roll : null,
+        keypoints: s.lms || null
+      });
+      var shown = gate.feed(r.instruction, performance.now());
+      statusEl.textContent = shown;
+      statusEl.className = r.ready ? 'ok' : '';
+    }
+
+    var parts = ['fps ' + lastFps];
+    if (currentPose) {
+      parts.push('góc mẫu ' + currentPose.pitch + '°/' + currentPose.roll + '°');
     }
     diagEl.textContent = parts.join(' · ');
   }
 
-  NS.start(video, overlay, onStatus).then(function (handle) {
+  NS.start(video, overlay, onStatus, { draw: draw }).then(function (handle) {
     if (handle) window.addEventListener('pagehide', function () { handle.stop(); });
   });
 
-  // Nút chụp luôn bấm được (FR-005), kể cả khi chưa thấy người.
+  // Nút chụp luôn bấm được (FR-005).
   shutter.addEventListener('click', function () {
     if (!video.videoWidth) return;
     var w = 240;
@@ -115,10 +252,12 @@ window.vision = vision;
     var c = document.createElement('canvas');
     c.width = w;
     c.height = h;
-    c.getContext('2d').drawImage(video, 0, 0, w, h);
+    c.getContext('2d').drawImage(video, 0, 0);
     shot.src = c.toDataURL('image/jpeg', 0.8);
     shot.hidden = false;
   });
+
+  fillSelect();
 })();
 </script>
 </body>

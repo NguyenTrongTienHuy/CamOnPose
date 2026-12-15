@@ -74,11 +74,10 @@ window.CamOnPose = window.CamOnPose || {};
     try { return await make('GPU'); } catch (e) { return await make('CPU'); }
   };
 
-  // Vẽ khung xương lên canvas. Tính lại tọa độ theo kiểu "cover" cho khớp
-  // với video đang object-fit: cover.
-  function draw(video, canvas, lms) {
+  // Bản đồ tọa độ: ghép ảnh nhận diện vào đúng vị trí video (kiểu cover).
+  function buildMap(video, canvas) {
     var rect = video.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
+    if (!rect.width || !rect.height) return null;
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var cw = Math.round(rect.width * dpr);
     var ch = Math.round(rect.height * dpr);
@@ -86,43 +85,63 @@ window.CamOnPose = window.CamOnPose || {};
       canvas.width = cw;
       canvas.height = ch;
     }
-    var ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, cw, ch);
-    if (!lms) return;
     var vw = video.videoWidth || cw;
     var vh = video.videoHeight || ch;
-    var scale = Math.max(cw / vw, ch / vh);
-    var ox = (cw - vw * scale) / 2;
-    var oy = (ch - vh * scale) / 2;
-    var at = function (i) {
-      return { x: ox + lms[i].x * vw * scale, y: oy + lms[i].y * vh * scale };
+    var s = Math.max(cw / vw, ch / vh);
+    return {
+      ctx: canvas.getContext('2d'),
+      cw: cw, ch: ch, dpr: dpr, scale: s,
+      ox: (cw - vw * s) / 2,
+      oy: (ch - vh * s) / 2,
+      // điểm nhận diện (0..1) -> pixel
+      pt: function (lm) {
+        return { x: this.ox + lm.x * this.vw * this.scale, y: this.oy + lm.y * this.vh * this.scale };
+      },
+      // khối (0..1 theo ảnh mẫu) -> pixel
+      box: function (b) {
+        return {
+          x: this.ox + b.x * this.vw * this.scale,
+          y: this.oy + b.y * this.vh * this.scale,
+          w: b.w * this.vw * this.scale,
+          h: b.h * this.vh * this.scale
+        };
+      },
+      vw: vw, vh: vh
     };
+  }
+  NS.buildMap = buildMap;
 
-    ctx.lineWidth = 3 * dpr;
+  // Vẽ khung xương (dùng cho công cụ phân tích, KHÔNG dùng ở màn hình chụp).
+  function drawSkeleton(map, lms) {
+    if (!map || !lms) return;
+    var ctx = map.ctx;
+    ctx.clearRect(0, 0, map.cw, map.ch);
+    ctx.lineWidth = 3 * map.dpr;
     ctx.lineCap = 'round';
     ctx.strokeStyle = 'rgba(0, 230, 118, 0.9)';
     ctx.beginPath();
     for (var c = 0; c < CONNECTIONS.length; c++) {
-      var a = at(CONNECTIONS[c][0]);
-      var b = at(CONNECTIONS[c][1]);
+      var a = map.pt(lms[CONNECTIONS[c][0]]);
+      var b = map.pt(lms[CONNECTIONS[c][1]]);
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
     }
     ctx.stroke();
-
     ctx.fillStyle = '#ffffff';
     for (var i = 0; i < lms.length; i++) {
-      var p = at(i);
+      var p = map.pt(lms[i]);
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 2.5 * dpr, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, 2.5 * map.dpr, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
   // Mở camera, tải mô hình, chạy vòng nhận diện.
-  // onStatus nhận: {error: code} | {loading:true} | {hasPerson, fps}
+  // onStatus nhận: {error: code} | {loading:true} | {hasPerson, fps, lms}
+  // options.draw(map, lms): cách vẽ riêng (màn hình chụp vẽ khối, FR-004).
   // Trả về {stream, stop} hoặc null nếu lỗi camera.
-  NS.start = async function (video, canvas, onStatus) {
+  NS.start = async function (video, canvas, onStatus, options) {
+    var draw = (options && options.draw) || drawSkeleton;
     var status = onStatus || function () {};
     var stream;
     try {
@@ -163,7 +182,8 @@ window.CamOnPose = window.CamOnPose || {};
         return; // timestamp chưa tới lượt, thử khung sau
       }
       var lms = result && result.landmarks && result.landmarks[0];
-      draw(video, canvas, lms);
+      var map = buildMap(video, canvas);
+      draw(map, lms);
 
       frames++;
       var now = performance.now();
