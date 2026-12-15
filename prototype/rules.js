@@ -7,6 +7,7 @@
 
   var MSG = {
     person: 'Không thấy người — hãy đứng vào khung.',
+    backOff: 'Lùi ra cho đủ người.',
     roll: 'Nghiêng máy cho thẳng.',
     pitchDown: 'Chúc máy xuống.',
     pitchUp: 'Ngửa máy lên.',
@@ -49,6 +50,13 @@
     [23, 25, 27], [24, 26, 28],
     [11, 23, 24], [12, 24, 23]
   ];
+
+  // Các bộ phận cần có để so dáng (đỉnh + hai đầu của các góc ở trên).
+  var REQUIRED = (function () {
+    var set = {};
+    ANGLES.forEach(function (t) { t.forEach(function (i) { set[i] = true; }); });
+    return Object.keys(set).map(Number);
+  })();
 
   function toMap(list) {
     var m = {};
@@ -93,6 +101,16 @@
     var ref = toMap(pose.keypoints || []);
     var cb = bbox(cur);
     var pb = bbox(ref);
+
+    // T013: thiếu bộ phận so với mẫu thì nhắc lùi ra, không đoán các bước sau.
+    var missing = false;
+    for (var q = 0; q < REQUIRED.length; q++) {
+      var idx = REQUIRED[q];
+      if (ref[idx] && !cur[idx]) { missing = true; break; }
+    }
+    if (missing) {
+      return { ready: false, instruction: MSG.backOff, steps: [{ key: 'person', ok: false, msg: MSG.backOff }] };
+    }
 
     // 2. nghiêng ngang (bỏ qua nếu chưa đọc được cảm biến)
     var rollOk = frame.roll == null ||

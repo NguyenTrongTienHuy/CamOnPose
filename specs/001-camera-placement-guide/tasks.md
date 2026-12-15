@@ -19,14 +19,14 @@
 - [x] T007 [US5] ~~Chụp ảnh mẫu, xuất JSON trong `prototype/authoring.html`~~ — **Bỏ**: spec v1.1 đổi sang ảnh phân tích tự động; tool tạo pose bằng cảm biến không còn dùng (sẽ xóa `authoring.html` ở T008b).
 - [x] T008 [US5] Nhận diện người trong ảnh mẫu: keypoints + khối đặt người + ước lượng pitch/roll (luôn hiển thị) trong `prototype/poseimage.js`
 - [x] T008b [US2] Chọn file ảnh từ máy làm pose mẫu, phân tích và lưu (pose người dùng vào localStorage, pose tích hợp vẫn ở `prototype/poses/`; xóa `authoring.html`)
-- [ ] T008c Tạo 3 pose mẫu từ ảnh tải về mạng trong `prototype/poses/`
+- [x] T008c Tạo 3 pose mẫu từ ảnh tải về mạng trong `prototype/poses/` (stand-01, sit-01, walk-01 — nguồn ghi ở `poses/CREDITS.md`)
 
 ## Phase 4: US1 - Đặt máy theo mẫu (P1, MVP)
 - [x] T009 [US1] Viết test cho ngưỡng, thứ tự lệnh, giữ 0,5 giây trong `prototype/tests/rules.test.js`
 - [x] T010 [US1] Viết luật trong `prototype/rules.js` cho tới khi test đạt
 - [x] T011 [US1] Hiện một lệnh và trạng thái sẵn sàng trong `prototype/index.html`
 - [x] T012 [US1] Hiện khối đặt người mờ, nút chụp luôn bấm được trong `prototype/index.html`
-- [ ] T013 [US1] Xử lý thiếu người, nhiều người, thiếu sáng trong `prototype/rules.js`
+- [x] T013 [US1] Xử lý thiếu người, nhiều người, thiếu sáng trong `prototype/rules.js` (thiếu bộ phận → nhắc lùi ra; nhiều người → theo người lớn nhất; quá tối → báo không nhận diện được — kiểm tra trên iPhone ở T014)
 - [ ] T014 [US1] Cho 5 người thử, ghi kết quả
 
 **Checkpoint M2**: ít nhất 4/5 người chụp giống mẫu trong 60 giây.

@@ -18,7 +18,8 @@ window.CamOnPose = window.CamOnPose || {};
     modelFail: 'Không tải được mô hình nhận diện (cần mạng lần đầu).',
     model: 'Đang tải mô hình nhận diện…',
     noPerson: 'Chưa thấy người trong khung.',
-    person: 'Đã thấy người.'
+    person: 'Đã thấy người.',
+    lowLight: 'Quá tối — không nhận diện được.'
   };
 
   // Các cặp điểm nối vẽ khung xương (index theo MediaPipe Pose, 33 điểm).
@@ -68,7 +69,7 @@ window.CamOnPose = window.CamOnPose || {};
       return window.vision.PoseLandmarker.createFromOptions(fileset, {
         baseOptions: { modelAssetPath: MODEL, delegate: delegate },
         runningMode: 'VIDEO',
-        numPoses: 1 // nhiều người: chỉ theo một người (T013 xử lý sau)
+        numPoses: 3 // T013: nhiều người — chọn người lớn nhất ở vòng lặp
       });
     };
     try { return await make('GPU'); } catch (e) { return await make('CPU'); }
@@ -136,6 +137,41 @@ window.CamOnPose = window.CamOnPose || {};
     }
   }
 
+  // Diện tích khung xương — dùng để chọn người lớn nhất khi có nhiều người.
+  function personArea(lms) {
+    var minX = 1, maxX = 0, minY = 1, maxY = 0;
+    for (var i = 0; i < lms.length; i++) {
+      var p = lms[i];
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    return (maxX - minX) * (maxY - minY);
+  }
+
+  // T013: đo độ sáng khung hình (mỗi giây một lần) để báo thiếu sáng.
+  var lightCanvas = null;
+  function isTooDark(video) {
+    try {
+      if (!lightCanvas) {
+        lightCanvas = document.createElement('canvas');
+        lightCanvas.width = 32;
+        lightCanvas.height = 18;
+      }
+      var lc = lightCanvas.getContext('2d', { willReadFrequently: true });
+      lc.drawImage(video, 0, 0, 32, 18);
+      var d = lc.getImageData(0, 0, 32, 18).data;
+      var sum = 0;
+      for (var i = 0; i < d.length; i += 4) {
+        sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      }
+      return sum / (d.length / 4) < 40;   // dưới 40/255 là quá tối
+    } catch (e) {
+      return false;
+    }
+  }
+
   // Mở camera, tải mô hình, chạy vòng nhận diện.
   // onStatus nhận: {error: code} | {loading:true} | {hasPerson, fps, lms}
   // options.draw(map, lms): cách vẽ riêng (màn hình chụp vẽ khối, FR-004).
@@ -165,6 +201,7 @@ window.CamOnPose = window.CamOnPose || {};
     var frames = 0;
     var fpsAt = performance.now();
     var fps = 0;
+    var tooDark = false;
     var raf = 0;
     var stopped = false;
 
@@ -181,18 +218,27 @@ window.CamOnPose = window.CamOnPose || {};
       } catch (e) {
         return; // timestamp chưa tới lượt, thử khung sau
       }
-      var lms = result && result.landmarks && result.landmarks[0];
+      var all = (result && result.landmarks) || [];
+      var lms = null;
+      var bestArea = -1;
+      for (var i = 0; i < all.length; i++) {
+        if (!all[i] || !all[i].length) continue;
+        var a = personArea(all[i]);
+        if (a > bestArea) { bestArea = a; lms = all[i]; }   // T013: theo người lớn nhất
+      }
       var map = buildMap(video, canvas);
       draw(map, lms);
 
       frames++;
       var now = performance.now();
-      if (now - fpsAt >= 1000) {
+      var tickSecond = now - fpsAt >= 1000;
+      if (tickSecond) {
         fps = Math.round(frames * 1000 / (now - fpsAt));
         frames = 0;
         fpsAt = now;
+        tooDark = isTooDark(video);   // T013: đo mỗi giây một lần
       }
-      status({ hasPerson: !!lms, fps: fps, lms: lms || null });
+      status({ hasPerson: !!lms, fps: fps, lms: lms || null, lowLight: tooDark });
     }
     tick();
 

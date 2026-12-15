@@ -81,11 +81,32 @@ window.vision = vision;
   var addFile = document.getElementById('addFile');
 
   var STORE = 'camonpose.poses';
-  var poses = load();
+  var userPoses = load();       // pose user tự thêm (localStorage)
+  var builtinPoses = [];        // pose tích hợp trong poses/
   var currentPose = null;
   var lastLms = null;
   var lastFps = 0;
   var gate = R.createGate(500);   // FR-003
+
+  function allPoses() { return builtinPoses.concat(userPoses); }
+
+  // T008c: nạp pose tích hợp.
+  function loadBuiltin() {
+    return fetch('poses/index.json')
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (ids) {
+        return Promise.all(ids.map(function (id) {
+          return fetch('poses/' + id + '.json')
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .catch(function () { return null; });
+        }));
+      })
+      .then(function (list) {
+        builtinPoses = list.filter(Boolean);
+        fillSelect();
+      })
+      .catch(function () { /* không có pose tích hợp thì vẫn chạy */ });
+  }
 
   // --- pose mẫu -------------------------------------------------------
   function load() {
@@ -93,28 +114,30 @@ window.vision = vision;
     catch (e) { return []; }
   }
   function save() {
-    try { localStorage.setItem(STORE, JSON.stringify(poses)); } catch (e) {}
+    try { localStorage.setItem(STORE, JSON.stringify(userPoses)); } catch (e) {}
   }
   function fillSelect() {
+    var list = allPoses();
     poseSel.innerHTML = '';
-    if (!poses.length) {
+    if (!list.length) {
       var o = document.createElement('option');
       o.value = '';
       o.textContent = 'Chưa có pose — thêm ảnh mẫu';
       poseSel.appendChild(o);
+      currentPose = null;
       return;
     }
-    poses.forEach(function (p, i) {
+    list.forEach(function (p, i) {
       var o = document.createElement('option');
       o.value = String(i);
       o.textContent = p.name;
       poseSel.appendChild(o);
     });
     poseSel.value = '0';
-    currentPose = poses[0];
+    currentPose = list[0];
   }
   poseSel.addEventListener('change', function () {
-    currentPose = poses[+poseSel.value] || null;
+    currentPose = allPoses()[+poseSel.value] || null;
   });
 
   function slug(text) {
@@ -155,10 +178,10 @@ window.vision = vision;
           keypoints: a.keypoints,
           tip: ''
         };
-        poses.push(pose);
+        userPoses.push(pose);
         save();
         fillSelect();
-        poseSel.value = String(poses.length - 1);
+        poseSel.value = String(allPoses().length - 1);
         currentPose = pose;
         URL.revokeObjectURL(url);
         addFile.value = '';
@@ -218,6 +241,14 @@ window.vision = vision;
     if (s.lms) lastLms = s.lms;
     lastFps = s.fps || lastFps;
 
+    // T013: thiếu sáng — báo không nhận diện được, không đưa lệnh suy đoán.
+    if (s.lowLight) {
+      statusEl.textContent = NS.MSG.lowLight;
+      statusEl.className = 'err';
+      diagEl.textContent = 'fps ' + lastFps;
+      return;
+    }
+
     if (!currentPose) {
       statusEl.textContent = 'Chưa có pose mẫu — bấm "+ Ảnh mẫu".';
       statusEl.className = '';
@@ -258,6 +289,7 @@ window.vision = vision;
   });
 
   fillSelect();
+  loadBuiltin();
 })();
 </script>
 </body>

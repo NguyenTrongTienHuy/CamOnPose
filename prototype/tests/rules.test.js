@@ -97,6 +97,15 @@ test('không thấy người thì ra lệnh người, bỏ qua các bước sau'
   assert.strictEqual(r.steps.length, 1);
 });
 
+test('thiếu bộ phận so với mẫu thì nhắc lùi ra, không đoán', () => {
+  const k = baseKeypoints();
+  k[15] = undefined; // mất cổ tay trái — che một phần người
+  const r = rules.evaluate(pose, frame({ keypoints: k }));
+  assert.strictEqual(r.instruction, 'Lùi ra cho đủ người.');
+  assert.strictEqual(r.ready, false);
+  assert.strictEqual(r.steps.length, 1); // dừng ở bước người, không suy đoán các bước sau
+});
+
 test('lỗi gần nhất thắng: roll hỏng trước pitch hỏng', () => {
   assert.strictEqual(instructionOf(frame({ roll: 9, pitch: 20 })), 'Nghiêng máy cho thẳng.');
 });
