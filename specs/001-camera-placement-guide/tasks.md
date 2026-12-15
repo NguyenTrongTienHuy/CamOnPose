@@ -4,13 +4,13 @@
 **Tests**: có, cho `rules.js` (Constitution IV).
 
 ## Phase 1: Setup
-- [ ] T001 Tạo repo, thư mục `prototype/`, bật GitHub Pages
+- [x] T001 Tạo repo, thư mục `prototype/`, bật GitHub Pages
 
 ## Phase 2: Foundational (M1)
-- [ ] T002 Mở camera sau, xử lý từ chối quyền trong `prototype/camera.js`
-- [ ] T003 Nhận diện và vẽ khung xương trong `prototype/camera.js`
-- [ ] T004 [P] Đọc góc ngửa, nghiêng trong `prototype/sensors.js`
-- [ ] T005 Ghép màn hình trong `prototype/index.html`
+- [x] T002 Mở camera sau, xử lý từ chối quyền trong `prototype/camera.js`
+- [x] T003 Nhận diện và vẽ khung xương trong `prototype/camera.js`
+- [x] T004 [P] Đọc góc ngửa, nghiêng trong `prototype/sensors.js`
+- [x] T005 Ghép màn hình trong `prototype/index.html`
 - [ ] T006 Đo khung/giây, độ ổn định góc, độ phân giải ảnh trên iPhone; ghi vào `plan.md`
 
 **Checkpoint M1**: chạy mượt trên iPhone.

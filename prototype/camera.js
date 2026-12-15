@@ -1,1 +1,186 @@
-// T002, T003: camera và khung xương
+// T002: mở camera sau, xử lý từ chối quyền
+// T003: nhận diện người và vẽ khung xương
+// Không chứa luật chỉ dẫn (thuộc rules.js, Constitution IV).
+window.CamOnPose = window.CamOnPose || {};
+
+(function (NS) {
+  'use strict';
+
+  var WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+  var MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+
+  var MSG = NS.MSG = {
+    noSupport: 'Trình duyệt này không hỗ trợ camera.',
+    denied: 'Không có quyền dùng camera. Vào Cài đặt Safari > Camera > Cho phép rồi tải lại trang.',
+    noCamera: 'Không tìm thấy camera sau.',
+    busy: 'Camera đang bị app khác dùng.',
+    modelFail: 'Không tải được mô hình nhận diện (cần mạng lần đầu).',
+    model: 'Đang tải mô hình nhận diện…',
+    noPerson: 'Chưa thấy người trong khung.',
+    person: 'Đã thấy người.'
+  };
+
+  // Các cặp điểm nối vẽ khung xương (index theo MediaPipe Pose, 33 điểm).
+  var CONNECTIONS = NS.CONNECTIONS = [
+    [11, 12], // hai vai
+    [11, 13], [13, 15], // tay trái
+    [12, 14], [14, 16], // tay phải
+    [11, 23], [12, 24], [23, 24], // thân
+    [23, 25], [25, 27], // chân trái
+    [24, 26], [26, 28]  // chân phải
+  ];
+
+  function fail(code) {
+    var e = new Error(MSG[code]);
+    e.code = code;
+    return e;
+  }
+
+  // Mở camera sau. Ném lỗi có .code để giao diện hiện đúng lời giải thích.
+  NS.openCamera = async function (video) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw fail('noSupport');
+    var stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        }
+      });
+    } catch (err) {
+      if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) throw fail('denied');
+      if (err && (err.name === 'NotFoundError' || err.name === 'OverconstrainedError')) throw fail('noCamera');
+      if (err && (err.name === 'NotReadableError' || err.name === 'AbortError')) throw fail('busy');
+      throw fail('noSupport');
+    }
+    video.srcObject = stream;
+    try { await video.play(); } catch (e) { /* muted + playsinline nên autoplay hợp lệ */ }
+    return stream;
+  };
+
+  NS.openPose = async function () {
+    if (!window.vision) throw fail('modelFail');
+    var fileset = await window.vision.FilesetResolver.forVisionTasks(WASM);
+    var make = function (delegate) {
+      return window.vision.PoseLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: MODEL, delegate: delegate },
+        runningMode: 'VIDEO',
+        numPoses: 1 // nhiều người: chỉ theo một người (T013 xử lý sau)
+      });
+    };
+    try { return await make('GPU'); } catch (e) { return await make('CPU'); }
+  };
+
+  // Vẽ khung xương lên canvas. Tính lại tọa độ theo kiểu "cover" cho khớp
+  // với video đang object-fit: cover.
+  function draw(video, canvas, lms) {
+    var rect = video.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var cw = Math.round(rect.width * dpr);
+    var ch = Math.round(rect.height * dpr);
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+    var ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, cw, ch);
+    if (!lms) return;
+    var vw = video.videoWidth || cw;
+    var vh = video.videoHeight || ch;
+    var scale = Math.max(cw / vw, ch / vh);
+    var ox = (cw - vw * scale) / 2;
+    var oy = (ch - vh * scale) / 2;
+    var at = function (i) {
+      return { x: ox + lms[i].x * vw * scale, y: oy + lms[i].y * vh * scale };
+    };
+
+    ctx.lineWidth = 3 * dpr;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(0, 230, 118, 0.9)';
+    ctx.beginPath();
+    for (var c = 0; c < CONNECTIONS.length; c++) {
+      var a = at(CONNECTIONS[c][0]);
+      var b = at(CONNECTIONS[c][1]);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    for (var i = 0; i < lms.length; i++) {
+      var p = at(i);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2.5 * dpr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Mở camera, tải mô hình, chạy vòng nhận diện.
+  // onStatus nhận: {error: code} | {loading:true} | {hasPerson, fps}
+  // Trả về {stream, stop} hoặc null nếu lỗi camera.
+  NS.start = async function (video, canvas, onStatus) {
+    var status = onStatus || function () {};
+    var stream;
+    try {
+      stream = await NS.openCamera(video);
+    } catch (err) {
+      status({ error: err.code || 'noSupport' });
+      return null;
+    }
+
+    status({ loading: true, msg: MSG.model });
+    var pose;
+    try {
+      pose = await NS.openPose();
+    } catch (err) {
+      status({ error: err.code || 'modelFail' });
+      return { stream: stream, stop: function () {} };
+    }
+
+    var lastTime = -1;
+    var frames = 0;
+    var fpsAt = performance.now();
+    var fps = 0;
+    var raf = 0;
+    var stopped = false;
+
+    function tick() {
+      if (stopped) return;
+      raf = requestAnimationFrame(tick);
+      if (video.readyState < 2 || !video.videoWidth) return;
+      if (video.currentTime === lastTime) return; // chờ khung mới
+      lastTime = video.currentTime;
+
+      var result;
+      try {
+        result = pose.detectForVideo(video, performance.now());
+      } catch (e) {
+        return; // timestamp chưa tới lượt, thử khung sau
+      }
+      var lms = result && result.landmarks && result.landmarks[0];
+      draw(video, canvas, lms);
+
+      frames++;
+      var now = performance.now();
+      if (now - fpsAt >= 1000) {
+        fps = Math.round(frames * 1000 / (now - fpsAt));
+        frames = 0;
+        fpsAt = now;
+      }
+      status({ hasPerson: !!lms, fps: fps });
+    }
+    tick();
+
+    return {
+      stream: stream,
+      stop: function () {
+        stopped = true;
+        cancelAnimationFrame(raf);
+        if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+      }
+    };
+  };
+})(window.CamOnPose);

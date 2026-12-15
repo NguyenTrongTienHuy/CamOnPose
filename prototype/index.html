@@ -2,10 +2,122 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>CamOnPose</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #fff;
+    font-family: system-ui, -apple-system, sans-serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0; }
+  #video, #overlay { position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; }
+  #video { background: #111; }
+  /* Một lúc một lệnh: chỉ một dòng trạng thái, đặt trên cùng. */
+  #status { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 12px);
+    left: 12px; right: 12px; text-align: center; font-size: 18px; font-weight: 600;
+    padding: 8px 12px; border-radius: 999px; background: rgba(0,0,0,.55); }
+  #status.ok { color: #00e676; }
+  #status.err { color: #ff5252; }
+  #diag { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px);
+    left: 12px; right: 12px; text-align: center; font-size: 12px;
+    color: rgba(255,255,255,.75); }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0;
+    padding: 10px 16px calc(env(safe-area-inset-bottom, 0px) + 14px);
+    display: flex; align-items: center; justify-content: space-between;
+    background: rgba(0,0,0,.45); }
+  #shutter { width: 72px; height: 72px; border-radius: 50%; border: 4px solid #fff;
+    background: rgba(255,255,255,.9); cursor: pointer; }
+  #shutter:active { transform: scale(.94); }
+  #orient { font-size: 14px; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid #fff; background: transparent; color: #fff; }
+  #toAuthoring { color: #fff; font-size: 14px; text-decoration: underline; }
+  #shot { width: 56px; height: 56px; object-fit: cover; border: 2px solid #fff;
+    border-radius: 6px; position: fixed; right: 16px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 100px); }
+</style>
 </head>
 <body>
-<p>Bản thử: chưa có chức năng (xem tasks.md, T002–T005).</p>
+<div id="stage">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="overlay"></canvas>
+  <div id="status">Đang mở camera…</div>
+  <div id="diag"></div>
+</div>
+<img id="shot" alt="Ảnh vừa chụp" hidden>
+<footer id="bar">
+  <button id="orient" type="button" hidden>Bật cảm biến</button>
+  <button id="shutter" type="button" aria-label="Chụp"></button>
+  <a id="toAuthoring" href="authoring.html">Tạo pose</a>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14"></script>
+<script src="sensors.js"></script>
+<script src="camera.js"></script>
+<script>
+(function () {
+  'use strict';
+  var NS = window.CamOnPose;
+  var video = document.getElementById('video');
+  var overlay = document.getElementById('overlay');
+  var statusEl = document.getElementById('status');
+  var diagEl = document.getElementById('diag');
+  var orientBtn = document.getElementById('orient');
+  var shutter = document.getElementById('shutter');
+  var shot = document.getElementById('shot');
+
+  // Cảm biến: iOS cần bấm nút để được cấp quyền.
+  NS.sensors.start();
+  if (NS.sensors.needsPermission) {
+    orientBtn.hidden = false;
+    orientBtn.addEventListener('click', function () {
+      NS.sensors.requestPermission().then(function (ok) {
+        orientBtn.textContent = ok ? 'Cảm biến đã bật' : 'Từ chối quyền cảm biến';
+        if (ok) setTimeout(function () { orientBtn.hidden = true; }, 800);
+      });
+    });
+  }
+
+  // T005: ghép camera + nhận diện + cảm biến thành một màn hình.
+  function onStatus(s) {
+    if (s.error) {
+      statusEl.textContent = NS.MSG[s.error];
+      statusEl.className = 'err';
+      return;
+    }
+    if (s.loading) {
+      statusEl.textContent = s.msg || NS.MSG.model;
+      statusEl.className = '';
+      return;
+    }
+    statusEl.textContent = s.hasPerson ? NS.MSG.person : NS.MSG.noPerson;
+    statusEl.className = s.hasPerson ? 'ok' : '';
+
+    var parts = ['fps ' + (s.fps || 0)];
+    if (NS.sensors.ready && NS.sensors.pitch !== null) {
+      parts.push('ngửa ' + NS.sensors.pitch.toFixed(0) + '°');
+      parts.push('nghiêng ' + (NS.sensors.roll === null ? 0 : NS.sensors.roll).toFixed(0) + '°');
+    } else {
+      parts.push('chưa đọc được cảm biến');
+    }
+    diagEl.textContent = parts.join(' · ');
+  }
+
+  NS.start(video, overlay, onStatus).then(function (handle) {
+    if (handle) window.addEventListener('pagehide', function () { handle.stop(); });
+  });
+
+  // Nút chụp luôn bấm được (FR-005), kể cả khi chưa thấy người.
+  shutter.addEventListener('click', function () {
+    if (!video.videoWidth) return;
+    var w = 240;
+    var h = Math.round(w * video.videoHeight / video.videoWidth);
+    var c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    c.getContext('2d').drawImage(video, 0, 0, w, h);
+    shot.src = c.toDataURL('image/jpeg', 0.8);
+    shot.hidden = false;
+  });
+})();
+</script>
 </body>
 </html>
