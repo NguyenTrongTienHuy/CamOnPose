@@ -20,8 +20,8 @@
 - [ ] T008 [US5] Tạo 3 pose trong `prototype/poses/`
 
 ## Phase 4: US1 - Đặt máy theo mẫu (P1, MVP)
-- [ ] T009 [US1] Viết test cho ngưỡng, thứ tự lệnh, giữ 0,5 giây trong `prototype/tests/rules.test.js`
-- [ ] T010 [US1] Viết luật trong `prototype/rules.js` cho tới khi test đạt
+- [x] T009 [US1] Viết test cho ngưỡng, thứ tự lệnh, giữ 0,5 giây trong `prototype/tests/rules.test.js`
+- [x] T010 [US1] Viết luật trong `prototype/rules.js` cho tới khi test đạt
 - [ ] T011 [US1] Hiện một lệnh và trạng thái sẵn sàng trong `prototype/index.html`
 - [ ] T012 [US1] Hiện khung dáng mờ, nút chụp luôn bấm được trong `prototype/index.html`
 - [ ] T013 [US1] Xử lý thiếu người, nhiều người, thiếu sáng trong `prototype/rules.js`
